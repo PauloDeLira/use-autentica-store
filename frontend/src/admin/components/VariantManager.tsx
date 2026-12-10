@@ -136,7 +136,10 @@ export function VariantManager({ productId }: VariantManagerProps) {
           <tbody>
             {variants.length === 0 && (
               <tr>
-                <td colSpan={5}>Nenhuma variação cadastrada.</td>
+                <td colSpan={5}>
+                  Nenhuma variação cadastrada — enquanto isso, o produto não aparece na loja. Adicione ao
+                  menos um tamanho e cor abaixo.
+                </td>
               </tr>
             )}
             {variants.map((variant) => (
