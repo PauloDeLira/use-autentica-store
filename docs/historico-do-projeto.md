@@ -2346,3 +2346,20 @@ código não dava. Uma falha no commit devolveria as linhas ao banco com os
 arquivos já apagados, deixando produto listado apontando para imagem morta.
 Agora roda em `afterCommit`, com execução direta quando não há transação ativa
 (caso dos testes unitários com Mockito).
+
+**Janela de deploy desencontrado (descoberta no merge do PR #8).** Vercel e
+Render não sobem juntos: o build estático do Vite leva cerca de 1 minuto, e o
+Render reconstrói a imagem Docker do Spring Boot em 5 a 15 minutos no tier
+gratuito. Nesse intervalo a loja e o admin já estão na versão nova enquanto a
+API ainda é a anterior — qualquer tela que chame endpoint recém-criado
+responde `405 Método HTTP não suportado`, que é o que aconteceu ao tentar
+excluir tamanho e cor logo após o merge. Não é bug: o 405 vem depois da
+autenticação passar, quando o Spring não acha mapeamento para o método.
+Antes de concluir que há defeito num endpoint novo, confirmar no painel do
+Render que o build do commit terminou.
+
+Vale registrar também o que *não* serve como verificação de deploy: contar os
+produtos da vitrine não distingue versão nenhuma, justamente porque a regra
+nova de catálogo é no-op em produção. Como a API não expõe versão nem build,
+e os endpoints novos exigem login de admin, hoje não existe sonda externa que
+confirme qual código está no ar — o painel do Render é a única fonte.
