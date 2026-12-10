@@ -9,11 +9,13 @@ import br.com.useautentica.backend.entity.Category;
 import br.com.useautentica.backend.entity.Product;
 import br.com.useautentica.backend.entity.ProductImage;
 import br.com.useautentica.backend.entity.ProductVariant;
-import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
 import br.com.useautentica.backend.repository.ProductImageRepository;
 import br.com.useautentica.backend.repository.ProductRepository;
 import br.com.useautentica.backend.repository.ProductVariantRepository;
+import br.com.useautentica.backend.storage.ImageStorageService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,21 +27,26 @@ import java.util.stream.Collectors;
 @Service
 public class ProductService {
 
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
+
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ImageStorageService imageStorageService;
 
     public ProductService(
             ProductRepository productRepository,
             CategoryService categoryService,
             ProductImageRepository productImageRepository,
-            ProductVariantRepository productVariantRepository
+            ProductVariantRepository productVariantRepository,
+            ImageStorageService imageStorageService
     ) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
         this.productImageRepository = productImageRepository;
         this.productVariantRepository = productVariantRepository;
+        this.imageStorageService = imageStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -94,17 +101,22 @@ public class ProductService {
     @Transactional
     public void delete(UUID id) {
         Product product = findByIdOrThrow(id);
-        if (productVariantRepository.existsByProductId(id)) {
-            throw new BusinessException(
-                    "PRODUCT_HAS_VARIANTS",
-                    "Produto possui variações cadastradas e não pode ser excluído. Desative o produto em vez de excluí-lo.");
-        }
-        if (productImageRepository.countByProductId(id) > 0) {
-            throw new BusinessException(
-                    "PRODUCT_HAS_IMAGES",
-                    "Produto possui imagens cadastradas e não pode ser excluído. Remova as imagens antes de excluir o produto.");
-        }
+        List<ProductImage> images = productImageRepository.findByProductIdOrderByDisplayOrderAsc(id);
+
+        productImageRepository.deleteAll(images);
+        productVariantRepository.deleteByProductId(id);
         productRepository.delete(product);
+        productRepository.flush();
+
+        // Storage só depois do flush: se o Cloudinary falhar, sobra arquivo órfão
+        // em vez de produto com imagem quebrada ou exclusão desfeita.
+        for (ProductImage image : images) {
+            try {
+                imageStorageService.delete(image.getStorageKey());
+            } catch (RuntimeException e) {
+                log.warn("Falha ao remover a imagem {} do storage", image.getStorageKey(), e);
+            }
+        }
     }
 
     public Product findByIdOrThrow(UUID id) {

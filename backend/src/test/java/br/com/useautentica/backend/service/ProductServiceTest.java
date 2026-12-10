@@ -4,11 +4,13 @@ import br.com.useautentica.backend.dto.product.ProductRequest;
 import br.com.useautentica.backend.dto.product.ProductResponse;
 import br.com.useautentica.backend.entity.Category;
 import br.com.useautentica.backend.entity.Product;
+import br.com.useautentica.backend.entity.ProductImage;
 import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
 import br.com.useautentica.backend.repository.ProductImageRepository;
 import br.com.useautentica.backend.repository.ProductRepository;
 import br.com.useautentica.backend.repository.ProductVariantRepository;
+import br.com.useautentica.backend.storage.ImageStorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -40,6 +43,9 @@ class ProductServiceTest {
 
     @Mock
     private ProductVariantRepository productVariantRepository;
+
+    @Mock
+    private ImageStorageService imageStorageService;
 
     @InjectMocks
     private ProductService productService;
@@ -81,26 +87,33 @@ class ProductServiceTest {
     }
 
     @Test
-    void deletesProductWithoutVariants() {
+    void deletesProductWithItsVariantsAndImages() {
         UUID id = UUID.randomUUID();
         Product product = new Product("Camiseta", null, new BigDecimal("50.00"), new Category("Camisetas", null));
+        ProductImage image = new ProductImage(product, "chave-storage", "https://cdn/foto.jpg", null, 0);
         when(productRepository.findById(id)).thenReturn(Optional.of(product));
-        when(productVariantRepository.existsByProductId(id)).thenReturn(false);
+        when(productImageRepository.findByProductIdOrderByDisplayOrderAsc(id)).thenReturn(List.of(image));
+
+        productService.delete(id);
+
+        verify(productImageRepository).deleteAll(List.of(image));
+        verify(productVariantRepository).deleteByProductId(id);
+        verify(productRepository).delete(product);
+        verify(imageStorageService).delete("chave-storage");
+    }
+
+    @Test
+    void deletesProductEvenWhenStorageRemovalFails() {
+        UUID id = UUID.randomUUID();
+        Product product = new Product("Camiseta", null, new BigDecimal("50.00"), new Category("Camisetas", null));
+        ProductImage image = new ProductImage(product, "chave-storage", "https://cdn/foto.jpg", null, 0);
+        when(productRepository.findById(id)).thenReturn(Optional.of(product));
+        when(productImageRepository.findByProductIdOrderByDisplayOrderAsc(id)).thenReturn(List.of(image));
+        doThrow(new IllegalStateException("Cloudinary fora do ar")).when(imageStorageService).delete("chave-storage");
 
         productService.delete(id);
 
         verify(productRepository).delete(product);
-    }
-
-    @Test
-    void rejectsDeleteWhenProductHasVariants() {
-        UUID id = UUID.randomUUID();
-        Product product = new Product("Camiseta", null, new BigDecimal("50.00"), new Category("Camisetas", null));
-        when(productRepository.findById(id)).thenReturn(Optional.of(product));
-        when(productVariantRepository.existsByProductId(id)).thenReturn(true);
-
-        assertThatThrownBy(() -> productService.delete(id))
-                .isInstanceOf(BusinessException.class);
     }
 
     @Test
