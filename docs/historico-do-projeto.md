@@ -2390,3 +2390,60 @@ Na mesma passada, a seção "Decisões técnicas relevantes" do README ainda
 afirmava "soft delete para variações de produto" e "hard delete para
 produtos sem variação (bloqueado com 422 se houver variações)" — as duas
 coisas deixaram de valer no PR #8.
+
+### Melhorias visuais da loja no celular (2026-12-10)
+
+Primeira passada na **loja pública** (até aqui todo o trabalho recente tinha
+sido no admin). Análise feita em viewport de 390x844 contra a produção, com
+as 20 peças reais.
+
+**As fotos pesavam 1,8 a 2,3 MB cada.** A dona fotografa pelo celular e sobe
+PNG em resolução cheia; as URLs do Cloudinary saíam sem nenhuma
+transformação, então o arquivo original ia inteiro para um slot de algumas
+centenas de pixels. Medido nas 18 capas do catálogo: **19,5 MB por visita**.
+
+`resolveAssetUrl` ganhou um parâmetro `width` opcional e insere
+`f_auto,q_auto,w_<n>` na URL. Era o ponto certo: as cinco chamadas de imagem
+do site inteiro já passavam por lá. As larguras pedidas valem ~2x o slot em
+CSS, por causa de tela retina — card 600, galeria 1000, miniatura 220,
+miniaturas do admin 150 e 400. Resultado medido: **19,5 MB → 0,57 MB, 97% a
+menos**, e o `f_auto` ainda troca PNG por WebP.
+
+A regex casa só a URL do Cloudinary que ainda **não** tem transformação
+(exige `v<digitos>/` logo após `/upload/`). Numa URL já transformada o
+replace vira no-op em vez de empilhar parâmetros, e qualquer outro formato
+passa intacto — degrada sem quebrar. Conferido por assert em 6 casos: com e
+sem largura, já transformada, caminho relativo do dev, host que não é
+Cloudinary, e Cloudinary sem versão.
+
+**O catálogo era uma coluna só no celular:** `minmax(240px, 1fr)` não cabe
+duas vezes nos 342px úteis. 20 peças davam 12.752px, quase 16 telas de
+rolagem. Com duas colunas fixas abaixo de 720px: **4.582px, 5,4 telas**. Card
+de 156px em tela de 390 e 121px em tela de 320 — conferido que o iPhone SE
+não estoura.
+
+**A descrição perdia as quebras de linha.** O texto vem da API com `\n\n`
+("Tecido Suplex Premium / 100% forrada / Veste P e M") e o CSS estava em
+`white-space: normal`, emendando tudo num parágrafo. Agora é `pre-line`: o
+mesmo texto passou de 2 para 5 linhas.
+
+**O logo aparecia duas vezes seguidas na Home.** O `heroVisual` é decorativo
+(`aria-hidden`) e no desktop é a metade visual do hero; no celular ele
+empilha abaixo e repete o logo. Escondido abaixo de 600px — a primeira peça
+subiu de 1.331px para 1.122px.
+
+**Alvos de toque.** Ícones de WhatsApp e Instagram tinham 18px de largura;
+links do rodapé, 17 a 21px de altura; "voltar ao catálogo", 18px. Todos
+passaram de 32px. Detalhe que custou uma iteração: `.nav a` (classe +
+elemento) vence `.iconLink` sozinho, então o padding dos ícones precisou de
+`.nav .iconLink`.
+
+**Validado** com o frontend local apontando para a API de produção (sem
+Docker): 390x844 e 320x568, sem estouro horizontal, nenhum alvo abaixo de
+32px nas três telas, `tsc` e `oxlint` limpos.
+
+**Não entrou:** no catálogo os quatro filtros empilhados empurram a primeira
+peça para y=701 numa tela de 844 — só uma faixa da primeira linha aparece
+sem rolar. Recolher os filtros num botão "Filtrar" resolveria, mas é mudança
+de interação, não de estilo, e ficou para decisão do dono. Também segue em
+aberto o teste em iPhone/Safari real.
