@@ -32,9 +32,7 @@ export function ProductForm() {
   const [categoryId, setCategoryId] = useState("");
   const [newProductImage, setNewProductImage] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(
-    (location.state as { imageError?: string } | null)?.imageError ?? null,
-  );
+  const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,6 +44,17 @@ export function ProductForm() {
       setCategoryId(product.data.category.id);
     }
   }, [product.data]);
+
+  const imageError = (location.state as { imageError?: string } | null)?.imageError;
+  useEffect(() => {
+    if (!imageError) return;
+    // As rotas /novo e /:id/editar renderizam este mesmo componente na mesma posicao,
+    // entao ele nao remonta e o aviso nao pode vir do estado inicial. O replace evita
+    // que a mensagem reapareca num refresh ou no botao de voltar.
+    // oxlint-disable-next-line react/set-state-in-effect -- aviso trazido pela navegacao
+    setError(imageError);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [imageError, location.pathname, navigate]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
