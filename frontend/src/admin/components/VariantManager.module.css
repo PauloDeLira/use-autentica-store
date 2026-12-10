@@ -200,7 +200,9 @@
     border: none;
   }
 
-  .table td::before {
+  /* So as celulas de dado tem rotulo: a linha de estado vazio usa colSpan
+     e ficaria com um recuo de 5.5rem sem texto nenhum. */
+  .table td[data-label]::before {
     content: attr(data-label);
     flex-shrink: 0;
     min-width: 5.5rem;
