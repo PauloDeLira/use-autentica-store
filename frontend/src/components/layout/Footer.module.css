@@ -32,6 +32,7 @@
 .contactLink {
   display: inline-flex;
   align-items: center;
+  padding: 0.4rem 0;
   gap: 0.4rem;
   font-size: 0.78rem;
   letter-spacing: 0.02em;
@@ -68,7 +69,8 @@
 
 .adminLink {
   display: inline-block;
-  margin-top: var(--spacing-lg);
+  padding: 0.5rem 0.75rem;
+  margin-top: var(--spacing-md);
   font-size: 0.64rem;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;

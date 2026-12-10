@@ -13,7 +13,9 @@
 
 .breadcrumb {
   display: inline-block;
-  margin-bottom: var(--spacing-md);
+  /* Padding no lugar de so margin: o texto tem 18px e precisa de area de toque. */
+  padding: 0.5rem 0;
+  margin-bottom: var(--spacing-xs);
   font-size: 0.7rem;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
