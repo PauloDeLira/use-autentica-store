@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { fetchSizes } from "../../api/sizes";
 import { fetchColors } from "../../api/colors";
 import { fetchInventory } from "../../api/admin/inventory";
 import { createVariant, deleteVariant } from "../../api/admin/variants";
 import { createSize } from "../../api/admin/sizes";
-import { createColor, deleteColor } from "../../api/admin/colors";
+import { createColor } from "../../api/admin/colors";
 import { useAsync } from "../../hooks/useAsync";
 import { ApiError } from "../../api/client";
 import { LoadingIndicator } from "../../components/common/LoadingIndicator";
@@ -72,19 +73,6 @@ export function VariantManager({ productId }: VariantManagerProps) {
       setError(err instanceof ApiError ? err.message : "Não foi possível criar a cor.");
     } finally {
       setSavingColor(false);
-    }
-  }
-
-  async function handleDeleteColor() {
-    if (!colorId) return;
-    if (!window.confirm("Excluir esta cor do catálogo? Ela deixa de existir para todos os produtos.")) return;
-    setError(null);
-    try {
-      await deleteColor(colorId);
-      setColorId("");
-      setCatalogReloadKey((key) => key + 1);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Não foi possível excluir a cor.");
     }
   }
 
@@ -167,7 +155,8 @@ export function VariantManager({ productId }: VariantManagerProps) {
       )}
 
       <p className={styles.hint}>
-        Não achou o tamanho ou a cor que precisa? Cadastre um novo abaixo.
+        Não achou o tamanho ou a cor que precisa? Cadastre abaixo — eles valem para a loja inteira. Para
+        editar ou excluir, use <Link to="/admin/tamanhos-e-cores">Tamanhos e cores</Link>.
       </p>
       <div className={styles.catalogForms}>
         <form className={styles.form} onSubmit={handleCreateSize}>
@@ -247,11 +236,6 @@ export function VariantManager({ productId }: VariantManagerProps) {
               ))}
           </select>
         </label>
-        {colorId && (
-          <button type="button" className={styles.linkButton} onClick={handleDeleteColor}>
-            Excluir cor
-          </button>
-        )}
 
         <label className={styles.field}>
           Estoque

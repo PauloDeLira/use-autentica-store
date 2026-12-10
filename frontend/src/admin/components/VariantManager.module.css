@@ -165,6 +165,15 @@
   margin-bottom: var(--spacing-xs);
 }
 
+.hint a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.hint a:hover {
+  color: var(--color-primary-dark);
+}
+
 @media (max-width: 820px) {
   .table thead {
     display: none;

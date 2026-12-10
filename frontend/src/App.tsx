@@ -9,6 +9,7 @@ import { AdminLayout } from "./admin/AdminLayout";
 import { ProtectedRoute } from "./admin/ProtectedRoute";
 import { Dashboard } from "./admin/pages/Dashboard";
 import { Categories } from "./admin/pages/Categories";
+import { SizesAndColors } from "./admin/pages/SizesAndColors";
 import { ProductsList } from "./admin/pages/ProductsList";
 import { ProductForm } from "./admin/pages/ProductForm";
 import { Inventory } from "./admin/pages/Inventory";
@@ -31,6 +32,7 @@ export function App() {
           <Route path="produtos/novo" element={<ProductForm />} />
           <Route path="produtos/:id/editar" element={<ProductForm />} />
           <Route path="categorias" element={<Categories />} />
+          <Route path="tamanhos-e-cores" element={<SizesAndColors />} />
           <Route path="estoque" element={<Inventory />} />
         </Route>
       </Route>
