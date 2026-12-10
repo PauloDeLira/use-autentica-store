@@ -2363,3 +2363,30 @@ produtos da vitrine não distingue versão nenhuma, justamente porque a regra
 nova de catálogo é no-op em produção. Como a API não expõe versão nem build,
 e os endpoints novos exigem login de admin, hoje não existe sonda externa que
 confirme qual código está no ar — o painel do Render é a única fonte.
+
+### Maven wrapper e documentação desencontrada (2026-12-10)
+
+Duas pendências que atrapalharam a sessão do PR #8, consertadas depois do
+merge.
+
+**Rodar a suíte dependia do Maven embutido do IntelliJ**, cujo caminho
+mudou no meio da sessão quando o IDE foi atualizado de Community para
+Ultimate 2025.3. Entrou um `mvnw` gerado em modo `only-script` (sem jar
+versionado): `JAVA_HOME=<jdk-21> TESTCONTAINERS_RYUK_DISABLED=true
+./mvnw -B test` dentro de `backend/`. 96 testes, `BUILD SUCCESS`. CI e
+`Dockerfile` não foram tocados — ambos usam o `mvn` do runner e da imagem,
+e mexer neles só arriscaria o que já está verde. O `mvnw` precisou de
+`chmod +x` no índice do Git e de um `.gitattributes` com `mvnw text
+eol=lf`: versionado com CRLF, ele falha no Linux com `bad interpreter`.
+
+**O `README.md` documentava só o caminho em container.** A receita estava
+correta para aquele cenário, mas não dizia que o
+`TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` é específico dele —
+aplicado a um Maven rodando no host, derruba os ~54 testes de integração
+com `SQL State 08001`, que foi exatamente o tempo perdido na sessão. Agora
+o README abre com o caminho do host e marca a ressalva nos dois blocos.
+
+Na mesma passada, a seção "Decisões técnicas relevantes" do README ainda
+afirmava "soft delete para variações de produto" e "hard delete para
+produtos sem variação (bloqueado com 422 se houver variações)" — as duas
+coisas deixaram de valer no PR #8.

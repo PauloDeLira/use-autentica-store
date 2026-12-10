@@ -141,8 +141,22 @@ JWT, credenciais do admin, pasta de upload de imagens). Nunca versionar o
 ## Como executar os testes
 
 Os testes de integração sobem um PostgreSQL real e isolado via
-**Testcontainers** — não usam mais o banco de dev. Não há Maven instalado
-localmente neste projeto; os testes rodam via container:
+**Testcontainers** — não usam mais o banco de dev. Basta ter o Docker
+rodando e um JDK 21; o Maven vem pelo wrapper e não precisa estar
+instalado:
+
+```bash
+cd backend
+JAVA_HOME="/caminho/para/o/jdk-21" TESTCONTAINERS_RYUK_DISABLED=true ./mvnw -B test
+```
+
+`TESTCONTAINERS_RYUK_DISABLED` contorna uma particularidade do Docker
+Desktop no Windows/Mac. **Não** definir `TESTCONTAINERS_HOST_OVERRIDE`
+aqui: rodando no host, ela faz todos os testes de integração falharem
+com `SQL State 08001`.
+
+Alternativa, com o Maven dentro de um container — foi como o projeto
+rodou antes do wrapper existir:
 
 ```bash
 cd backend
@@ -154,11 +168,10 @@ docker run --rm \
   maven:3.9-eclipse-temurin-21 mvn test
 ```
 
-As duas variáveis de ambiente contornam particularidades do Docker
-Desktop (Windows/Mac) ao rodar Testcontainers de dentro de outro
-container — sem elas, o Testcontainers não consegue alcançar o Postgres
-que ele mesmo sobe. Em CI com Docker nativo (Linux) normalmente não são
-necessárias.
+Nesse caso o `TESTCONTAINERS_HOST_OVERRIDE` **é** necessário: é o cenário
+de Testcontainers rodando de dentro de outro container, e sem ele o
+Testcontainers não alcança o Postgres que ele mesmo sobe. Em CI com
+Docker nativo (Linux) nenhuma das duas é necessária.
 
 Documentação interativa da API (Swagger UI) em
 `http://localhost:8080/swagger-ui/index.html` com o backend rodando.
