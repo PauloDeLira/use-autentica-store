@@ -2228,3 +2228,65 @@ Duas pegadinhas custaram tempo aqui:
   `C:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2025.2.3`,
   virou o Ultimate em `AppData/Local/Programs`). Se `mvn` não existir,
   procure com `find` em vez de assumir o caminho antigo.
+
+### Tela de tamanhos e cores, e vitrine só com produto vendável ✅ Implementado (2026-12-10, branch `develop`)
+
+Pedido do usuário: melhorar a usabilidade do fluxo de criação/exclusão de
+produtos, que estava confuso. A análise do admin apontou um problema grave e
+vários atritos; este round atacou os três de maior retorno.
+
+**O produto ia para o ar antes de estar pronto, em silêncio.** `Product`
+nasce `active = true` e a query do catálogo não exigia variação nenhuma. No
+segundo em que a dona clicava "Criar produto", o item já estava na vitrine
+pública, sem foto e com o selo "Indisponível" — e ela ainda estava na metade
+do cadastro, porque variações e imagens só aparecem *depois* de salvar.
+
+A primeira ideia foi fazer o produto nascer inativo, mas o usuário recusou:
+exigir ativação manual complica o fluxo. A solução adotada é melhor e dá
+menos código — **derivar a publicação da completude**: `findActiveForCatalog`
+ganhou `AND EXISTS (variação ativa)`.
+
+- Produto sem variação → fora da vitrine. Está inacabado, não escondido.
+- Produto com variação e sem estoque → continua na vitrine com
+  "Indisponível", que é exatamente para isso que o selo existe.
+- `active` segue sendo só o interruptor manual.
+
+Nenhum passo novo: ela cria, adiciona as variações, e o produto entra sozinho
+quando vira vendável. O vazio da tabela de variações agora explica isso
+("enquanto isso, o produto não aparece na loja"). `findByActiveTrue()`, que
+era código morto, foi removido.
+
+**Tela "Tamanhos e cores"** (`/admin/tamanhos-e-cores`). Antes não existia:
+tamanho e cor só nasciam dentro do formulário de variação e nunca morriam.
+`setSizeActive`, `updateSize`, `setColorActive` e `updateColor` existiam na
+camada de API do frontend e **não eram chamados de lugar nenhum** — um
+tamanho digitado errado ficava para sempre no select de todos os produtos.
+
+A tela lista os dois, com editar / ativar / desativar / excluir, e dá uso a
+essas quatro funções. No backend entrou `DELETE /api/admin/sizes/{id}` com
+guarda `SIZE_IN_USE`, espelhando o que já existia para cor. Com isso saiu o
+botão "Excluir cor" que tinha sido pendurado no select de cor do formulário
+de variação — era um paliativo e ficava onde ninguém procuraria. O texto do
+formulário passou a dizer que tamanho e cor valem para a loja inteira e a
+apontar para a tela nova.
+
+**A foto do produto novo podia falhar sem ninguém saber.** O `catch` do
+upload em `ProductForm` estava vazio: o upload falhava, ela era levada para a
+tela de edição sem aviso e achava que a foto tinha subido. Agora o erro viaja
+no state da navegação e aparece na tela de edição ("Produto criado, mas a
+foto não subiu...").
+
+**Validado:** 96 testes, `BUILD SUCCESS`, com dois testes novos de catálogo
+(`keepsProductOutOfCatalogUntilItHasAVariant` e
+`keepsProductInCatalogWhenStockRunsOut`) e quatro de tamanho. Frontend com
+`tsc` e `oxlint` limpos. Conferido também no navegador contra o compose
+local: criar produto → vitrine vazia → adicionar variação → produto aparece;
+criar/editar cor na tela nova; e a exclusão em cascata de um produto com
+variação pela API (204).
+
+**Não entrou:** escolher a foto de capa (os endpoints de imagem são só POST e
+DELETE, a capa é a primeira do upload); badge de "incompleto" na lista de
+produtos, que exigiria um campo novo no `ProductSummaryResponse`; e
+padronizar o vocabulário de ações ("Desativar/Excluir/Remover" convivem). O
+CSS da tela nova é cópia do de Categorias — é o padrão da casa, cada página
+do admin tem o seu, mas é duplicação.
