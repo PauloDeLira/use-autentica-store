@@ -212,6 +212,11 @@
     color: var(--color-muted);
   }
 
+  .linkButton {
+    padding: 0.5rem 0;
+    font-size: 0.85rem;
+  }
+
   .catalogForms {
     flex-direction: column;
     gap: var(--spacing-md);
