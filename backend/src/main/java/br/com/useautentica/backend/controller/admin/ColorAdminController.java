@@ -6,6 +6,7 @@ import br.com.useautentica.backend.dto.color.ColorResponse;
 import br.com.useautentica.backend.service.ColorService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,5 +42,11 @@ public class ColorAdminController {
     @PatchMapping("/{id}/active")
     public ColorResponse setActive(@PathVariable UUID id, @Valid @RequestBody ActiveStatusRequest request) {
         return colorService.setActive(id, request.active());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id) {
+        colorService.delete(id);
     }
 }

@@ -6,6 +6,7 @@ import br.com.useautentica.backend.entity.Color;
 import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
 import br.com.useautentica.backend.repository.ColorRepository;
+import br.com.useautentica.backend.repository.ProductVariantRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -26,8 +28,33 @@ class ColorServiceTest {
     @Mock
     private ColorRepository colorRepository;
 
+    @Mock
+    private ProductVariantRepository productVariantRepository;
+
     @InjectMocks
     private ColorService colorService;
+
+    @Test
+    void deletesColorWhenNoVariantUsesIt() {
+        UUID id = UUID.randomUUID();
+        Color color = new Color("Preto", "#000000");
+        when(colorRepository.findById(id)).thenReturn(Optional.of(color));
+        when(productVariantRepository.existsByColorId(id)).thenReturn(false);
+
+        colorService.delete(id);
+
+        verify(colorRepository).delete(color);
+    }
+
+    @Test
+    void rejectsDeleteWhenColorIsUsedByVariant() {
+        UUID id = UUID.randomUUID();
+        when(colorRepository.findById(id)).thenReturn(Optional.of(new Color("Preto", "#000000")));
+        when(productVariantRepository.existsByColorId(id)).thenReturn(true);
+
+        assertThatThrownBy(() -> colorService.delete(id))
+                .isInstanceOf(BusinessException.class);
+    }
 
     @Test
     void createsColorWhenNameIsUnique() {
