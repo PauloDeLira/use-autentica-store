@@ -85,6 +85,57 @@ class ProductControllerTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    void keepsProductOutOfCatalogUntilItHasAVariant() throws Exception {
+        String token = adminToken();
+        String categoryId = createEntity(token, "/api/admin/categories",
+                Map.of("name", "Categoria " + UUID.randomUUID()));
+        String productId = createEntity(token, "/api/admin/products", Map.of(
+                "name", "Camiseta " + UUID.randomUUID(),
+                "price", 89.90,
+                "categoryId", categoryId));
+
+        // Produto ativo mas sem variacao esta inacabado: nao vende, entao nao
+        // aparece na vitrine.
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + productId + "')]").doesNotExist());
+
+        String sizeId = createEntity(token, "/api/admin/sizes",
+                Map.of("name", "T" + UUID.randomUUID().toString().substring(0, 8), "displayOrder", 1));
+        String colorId = createEntity(token, "/api/admin/colors",
+                Map.of("name", "Cor " + UUID.randomUUID(), "hexCode", "#FF0000"));
+        createEntity(token, "/api/admin/products/" + productId + "/variants",
+                Map.of("sizeId", sizeId, "colorId", colorId, "stockQuantity", 5));
+
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + productId + "')]").exists());
+    }
+
+    @Test
+    void keepsProductInCatalogWhenStockRunsOut() throws Exception {
+        String token = adminToken();
+        String categoryId = createEntity(token, "/api/admin/categories",
+                Map.of("name", "Categoria " + UUID.randomUUID()));
+        String productId = createEntity(token, "/api/admin/products", Map.of(
+                "name", "Camiseta " + UUID.randomUUID(),
+                "price", 89.90,
+                "categoryId", categoryId));
+        String sizeId = createEntity(token, "/api/admin/sizes",
+                Map.of("name", "T" + UUID.randomUUID().toString().substring(0, 8), "displayOrder", 1));
+        String colorId = createEntity(token, "/api/admin/colors",
+                Map.of("name", "Cor " + UUID.randomUUID(), "hexCode", "#FF0000"));
+        createEntity(token, "/api/admin/products/" + productId + "/variants",
+                Map.of("sizeId", sizeId, "colorId", colorId, "stockQuantity", 0));
+
+        // Sem estoque e diferente de inacabado: continua na vitrine, marcado
+        // como indisponivel.
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='" + productId + "')].available").value(false));
+    }
+
     private String createEntity(String token, String path, Map<String, Object> body) throws Exception {
         MvcResult result = mockMvc.perform(post(path)
                         .header("Authorization", "Bearer " + token)

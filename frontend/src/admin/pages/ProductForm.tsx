@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { fetchCategories } from "../../api/categories";
 import { createProduct, fetchAdminProduct, updateProduct } from "../../api/admin/products";
 import { uploadImage } from "../../api/admin/images";
@@ -17,6 +17,7 @@ export function ProductForm() {
   const { id } = useParams<{ id: string }>();
   const isEditing = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [reloadKey, setReloadKey] = useState(0);
   const product = useAsync(
@@ -44,6 +45,17 @@ export function ProductForm() {
     }
   }, [product.data]);
 
+  const imageError = (location.state as { imageError?: string } | null)?.imageError;
+  useEffect(() => {
+    if (!imageError) return;
+    // As rotas /novo e /:id/editar renderizam este mesmo componente na mesma posicao,
+    // entao ele nao remonta e o aviso nao pode vir do estado inicial. O replace evita
+    // que a mensagem reapareca num refresh ou no botao de voltar.
+    // oxlint-disable-next-line react/set-state-in-effect -- aviso trazido pela navegacao
+    setError(imageError);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [imageError, location.pathname, navigate]);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -63,14 +75,20 @@ export function ProductForm() {
         setReloadKey((key) => key + 1);
       } else {
         const created = await createProduct(payload);
+        let imageError: string | null = null;
         if (newProductImage) {
           try {
             await uploadImage(created.id, newProductImage);
-          } catch {
-            // produto já foi criado; a foto pode ser adicionada na tela de edição
+          } catch (err) {
+            // O produto ja foi criado, entao a falha da foto nao desfaz nada -
+            // mas precisa aparecer, ou ela acha que a foto subiu.
+            const reason = err instanceof ApiError ? err.message : "o envio falhou";
+            imageError = `Produto criado, mas a foto não subiu (${reason}). Envie de novo em Imagens, abaixo.`;
           }
         }
-        navigate(`/admin/produtos/${created.id}/editar`);
+        navigate(`/admin/produtos/${created.id}/editar`, {
+          state: imageError ? { imageError } : undefined,
+        });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível salvar o produto.");

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { fetchSizes } from "../../api/sizes";
 import { fetchColors } from "../../api/colors";
 import { fetchInventory } from "../../api/admin/inventory";
@@ -95,7 +96,7 @@ export function VariantManager({ productId }: VariantManagerProps) {
   }
 
   async function handleRemove(variantId: string) {
-    if (!window.confirm("Remover esta variação?")) return;
+    if (!window.confirm("Excluir esta variação? Essa ação não pode ser desfeita.")) return;
     setError(null);
     try {
       await deleteVariant(productId, variantId);
@@ -123,7 +124,10 @@ export function VariantManager({ productId }: VariantManagerProps) {
           <tbody>
             {variants.length === 0 && (
               <tr>
-                <td colSpan={5}>Nenhuma variação cadastrada.</td>
+                <td colSpan={5}>
+                  Nenhuma variação cadastrada — enquanto isso, o produto não aparece na loja. Adicione ao
+                  menos um tamanho e cor abaixo.
+                </td>
               </tr>
             )}
             {variants.map((variant) => (
@@ -140,11 +144,9 @@ export function VariantManager({ productId }: VariantManagerProps) {
                   </span>
                 </td>
                 <td data-label="">
-                  {variant.active && (
-                    <button type="button" className={styles.linkButton} onClick={() => handleRemove(variant.id)}>
-                      Remover
-                    </button>
-                  )}
+                  <button type="button" className={styles.linkButton} onClick={() => handleRemove(variant.id)}>
+                    Excluir
+                  </button>
                 </td>
               </tr>
             ))}
@@ -153,7 +155,8 @@ export function VariantManager({ productId }: VariantManagerProps) {
       )}
 
       <p className={styles.hint}>
-        Não achou o tamanho ou a cor que precisa? Cadastre um novo abaixo.
+        Não achou o tamanho ou a cor que precisa? Cadastre abaixo — eles valem para a loja inteira. Para
+        editar ou excluir, use <Link to="/admin/tamanhos-e-cores">Tamanhos e cores</Link>.
       </p>
       <div className={styles.catalogForms}>
         <form className={styles.form} onSubmit={handleCreateSize}>

@@ -16,5 +16,9 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     List<ProductVariant> findByProductIdInAndActiveTrue(List<UUID> productIds);
 
-    boolean existsByProductId(UUID productId);
+    boolean existsByColorId(UUID colorId);
+
+    boolean existsBySizeId(UUID sizeId);
+
+    void deleteByProductId(UUID productId);
 }

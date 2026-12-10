@@ -87,7 +87,7 @@ public class ProductVariantService {
     @Transactional
     public void delete(UUID productId, UUID variantId) {
         ProductVariant variant = findByProductAndIdOrThrow(productId, variantId);
-        variant.setActive(false);
+        productVariantRepository.delete(variant);
     }
 
     @Transactional

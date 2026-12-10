@@ -1,4 +1,4 @@
-import { apiPatch, apiPost, apiPut } from "../client";
+import { apiDelete, apiPatch, apiPost, apiPut } from "../client";
 import type { Size } from "../../types/size";
 
 export interface SizePayload {
@@ -16,4 +16,8 @@ export function updateSize(id: string, payload: SizePayload): Promise<Size> {
 
 export function setSizeActive(id: string, active: boolean): Promise<Size> {
   return apiPatch<Size>(`/api/admin/sizes/${id}/active`, { active });
+}
+
+export function deleteSize(id: string): Promise<void> {
+  return apiDelete(`/api/admin/sizes/${id}`);
 }

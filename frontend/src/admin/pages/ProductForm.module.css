@@ -4,7 +4,9 @@
 
 .backLink {
   display: inline-block;
-  margin-bottom: var(--spacing-xs);
+  /* Padding em vez de margin: o texto tem 18px de altura e precisa de area
+     de toque no celular, onde esse e o unico caminho de volta. */
+  padding: 0.45rem 0;
   font-size: 0.68rem;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;

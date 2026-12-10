@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -90,7 +91,7 @@ class ProductVariantServiceTest {
     }
 
     @Test
-    void softDeletesVariantInsteadOfRemovingRow() {
+    void deletesVariantRow() {
         UUID productId = UUID.randomUUID();
         UUID variantId = UUID.randomUUID();
         Product product = product(productId);
@@ -99,7 +100,7 @@ class ProductVariantServiceTest {
 
         productVariantService.delete(productId, variantId);
 
-        assertThat(variant.isActive()).isFalse();
+        verify(productVariantRepository).delete(variant);
     }
 
     @Test

@@ -2139,3 +2139,210 @@ reflete a quantidade e o valor total (R$ 36,00 com 1 unidade, R$ 108,00 com
 **Lição:** aplicar limite a cada tecla em input controlado quebra a edição.
 O estado intermediário inválido (campo vazio) precisa ser permitido enquanto
 se digita; normalize no `blur`.
+
+### Exclusão definitiva de produtos, variações e cores ✅ Implementado (2026-12-09, branch `develop`)
+
+Pedido do usuário ao voltar ao projeto: poder **excluir** de verdade — não
+apenas desativar — cores e produtos já cadastrados, e que as imagens saiam
+também do Cloudinary para liberar espaço na conta gratuita.
+
+**Causa raiz do impasse.** O `DELETE /api/admin/products/{id}` existia e o
+botão "Excluir" já estava na tela, mas era inalcançável na prática:
+
+- `ProductService.delete` barrava o produto com `PRODUCT_HAS_VARIANTS` se
+  houvesse qualquer variação, e com `PRODUCT_HAS_IMAGES` se houvesse
+  qualquer imagem — mandando "desative o produto em vez de excluí-lo".
+- `ProductVariantService.delete`, apesar do nome e do verbo HTTP `DELETE`,
+  só fazia `variant.setActive(false)`. A linha continuava na tabela, então
+  `existsByProductId` seguia `true` para sempre.
+
+Ou seja: para excluir o produto era preciso remover as variações, e remover
+as variações não removia nada. Nenhum produto com variação podia ser
+excluído, nunca.
+
+**O que mudou:**
+
+- `ProductVariantService.delete` passou a excluir a linha de fato
+  (`productVariantRepository.delete`). O botão da tabela de variações virou
+  "Excluir" e deixou de ser escondido para variações inativas — sem isso as
+  variações já desativadas pelo soft delete antigo ficariam impossíveis de
+  apagar pela interface.
+- `ProductService.delete` perdeu as duas guardas e passou a apagar em
+  cascata: imagens, variações e o produto, com `flush()` explícito para a
+  ordem das FKs falhar dentro da transação, e não no commit.
+  (`product_variants` e `product_images` referenciam `products` sem
+  `ON DELETE CASCADE`; só `product_click_events` cascateia.)
+- As imagens saem do storage **depois** do flush, cada uma em `try/catch`
+  com log. Se o Cloudinary falhar, sobra arquivo órfão — que custa espaço,
+  mas é melhor que desfazer a exclusão ou deixar produto com imagem
+  quebrada. O `ImageStorageService.delete` já existia e já era usado na
+  exclusão de imagem individual; não precisou de código novo de storage.
+- `ColorService.delete` + `DELETE /api/admin/colors/{id}` são novos, com
+  guarda `COLOR_IN_USE` quando a cor está em alguma variação. Aqui a guarda
+  faz sentido (ao contrário da de produto): apagar uma cor em cascata
+  destruiria estoque de vários produtos de uma vez, sem o usuário ver. Como
+  as variações agora são excluíveis, o caminho existe — apaga a variação,
+  depois a cor.
+- No admin, "Excluir cor" fica ao lado do select de cor do formulário de
+  variação, reaproveitando o select que já era o seletor de cores (não há
+  tela de listagem de cores). O `confirm` do produto passou a avisar que
+  variações e imagens vão junto.
+
+**Não entrou:** tamanhos continuam sem exclusão (só desativar) — mesmo
+problema, não foi pedido. A coluna "Status" da tabela de variações ficou
+praticamente decorativa, já que nada mais marca variação como inativa; o
+campo `active` foi mantido na entidade e no DTO.
+
+**Validado:** suíte completa contra Postgres real (Testcontainers,
+`postgres:16-alpine`) — **90 testes, `BUILD SUCCESS`**. Confirma a ordem das
+FKs na cascata de `ProductService.delete` (imagens e variações saem antes do
+produto, forçado pelo `flush()`) e os quatro testes novos de integração:
+`deletesProductWithItsVariantsAndImages`, `deletesUnusedColor`,
+`rejectsDeleteWhenColorIsUsedByVariant` e `deletesVariant` (o `PUT` numa
+variação já excluída agora dá 404 `VARIANT_NOT_FOUND`, antes dava 200 por
+causa do soft delete). Nos unitários, dois novos em `ProductServiceTest`
+(cascata com imagem + storage, e exclusão que sobrevive a falha do storage) e
+dois em `ColorServiceTest`. Frontend: `tsc --noEmit` e `oxlint` limpos.
+
+**Como rodar os testes sem o container Maven.** Existe uma alternativa ao
+procedimento das sprints, útil quando o Docker está disponível mas não se quer
+subir o compose: o Maven que vem com o IntelliJ, em modo offline contra o
+`~/.m2` já populado, com o JDK 21 local.
+
+```sh
+cd backend
+export JAVA_HOME="C:/Program Files/Java/jdk-21"
+export TESTCONTAINERS_RYUK_DISABLED=true
+"$HOME/AppData/Local/Programs/IntelliJ IDEA Ultimate 2025.3/plugins/maven/lib/maven3/bin/mvn" -o -B test
+```
+
+Duas pegadinhas custaram tempo aqui:
+
+- **Não** exportar `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`. O
+  README pede essa variável, mas ela só vale quando o Maven roda *dentro* de
+  um container; com o Maven no host ela faz o JDBC apontar para o lugar
+  errado e todo teste de integração falha com `SQL State 08001`
+  ("a tentativa de conexão falhou"). `TESTCONTAINERS_RYUK_DISABLED=true`
+  continua necessário no Windows.
+- O caminho do Maven muda quando o IntelliJ é atualizado (era
+  `C:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2025.2.3`,
+  virou o Ultimate em `AppData/Local/Programs`). Se `mvn` não existir,
+  procure com `find` em vez de assumir o caminho antigo.
+
+### Tela de tamanhos e cores, e vitrine só com produto vendável ✅ Implementado (2026-12-10, branch `develop`)
+
+Pedido do usuário: melhorar a usabilidade do fluxo de criação/exclusão de
+produtos, que estava confuso. A análise do admin apontou um problema grave e
+vários atritos; este round atacou os três de maior retorno.
+
+**O produto ia para o ar antes de estar pronto, em silêncio.** `Product`
+nasce `active = true` e a query do catálogo não exigia variação nenhuma. No
+segundo em que a dona clicava "Criar produto", o item já estava na vitrine
+pública, sem foto e com o selo "Indisponível" — e ela ainda estava na metade
+do cadastro, porque variações e imagens só aparecem *depois* de salvar.
+
+A primeira ideia foi fazer o produto nascer inativo, mas o usuário recusou:
+exigir ativação manual complica o fluxo. A solução adotada é melhor e dá
+menos código — **derivar a publicação da completude**: `findActiveForCatalog`
+ganhou `AND EXISTS (variação ativa)`.
+
+- Produto sem variação → fora da vitrine. Está inacabado, não escondido.
+- Produto com variação e sem estoque → continua na vitrine com
+  "Indisponível", que é exatamente para isso que o selo existe.
+- `active` segue sendo só o interruptor manual.
+
+Nenhum passo novo: ela cria, adiciona as variações, e o produto entra sozinho
+quando vira vendável. O vazio da tabela de variações agora explica isso
+("enquanto isso, o produto não aparece na loja"). `findByActiveTrue()`, que
+era código morto, foi removido.
+
+**Tela "Tamanhos e cores"** (`/admin/tamanhos-e-cores`). Antes não existia:
+tamanho e cor só nasciam dentro do formulário de variação e nunca morriam.
+`setSizeActive`, `updateSize`, `setColorActive` e `updateColor` existiam na
+camada de API do frontend e **não eram chamados de lugar nenhum** — um
+tamanho digitado errado ficava para sempre no select de todos os produtos.
+
+A tela lista os dois, com editar / ativar / desativar / excluir, e dá uso a
+essas quatro funções. No backend entrou `DELETE /api/admin/sizes/{id}` com
+guarda `SIZE_IN_USE`, espelhando o que já existia para cor. Com isso saiu o
+botão "Excluir cor" que tinha sido pendurado no select de cor do formulário
+de variação — era um paliativo e ficava onde ninguém procuraria. O texto do
+formulário passou a dizer que tamanho e cor valem para a loja inteira e a
+apontar para a tela nova.
+
+**A foto do produto novo podia falhar sem ninguém saber.** O `catch` do
+upload em `ProductForm` estava vazio: o upload falhava, ela era levada para a
+tela de edição sem aviso e achava que a foto tinha subido. Agora o erro viaja
+no state da navegação e aparece na tela de edição ("Produto criado, mas a
+foto não subiu...").
+
+**Validado:** 96 testes, `BUILD SUCCESS`, com dois testes novos de catálogo
+(`keepsProductOutOfCatalogUntilItHasAVariant` e
+`keepsProductInCatalogWhenStockRunsOut`) e quatro de tamanho. Frontend com
+`tsc` e `oxlint` limpos. Conferido também no navegador contra o compose
+local: criar produto → vitrine vazia → adicionar variação → produto aparece;
+criar/editar cor na tela nova; e a exclusão em cascata de um produto com
+variação pela API (204).
+
+**Não entrou:** escolher a foto de capa (os endpoints de imagem são só POST e
+DELETE, a capa é a primeira do upload); badge de "incompleto" na lista de
+produtos, que exigiria um campo novo no `ProductSummaryResponse`; e
+padronizar o vocabulário de ações ("Desativar/Excluir/Remover" convivem). O
+CSS da tela nova é cópia do de Categorias — é o padrão da casa, cada página
+do admin tem o seu, mas é duplicação.
+
+### Ajuste de rota: CI vermelho e validação no celular
+
+**O CI quebrou no push.** `DashboardAdminControllerTest` falhou no Linux
+(`$.clicksToday` esperava 2 e veio 3) passando no Windows. Não era regressão:
+o teste afirmava totais absolutos de clique contra o banco do Testcontainers,
+que é **compartilhado por toda a suite**. Os dois testes novos de catálogo
+mudaram a ordem das classes no Surefire e o Dashboard passou a rodar depois
+do `ProductControllerTest`, que deixa um clique a mais. O teste agora mede a
+variação (lê o dashboard antes e depois dos cliques) em vez do valor
+absoluto, e o ranking é conferido por ordenação, não por posição fixa.
+Validado com `-Dsurefire.runOrder` em `alphabetical`, `reversealphabetical` e
+`random`: 96 testes, `BUILD SUCCESS` nos três.
+
+**O admin é usado majoritariamente no celular**, então a validação passou a
+ser feita em viewport de 390x844 com o Chrome instalado dirigido por
+`playwright-core` (sem baixar browser). Três defeitos reais apareceram, todos
+invisíveis no desktop:
+
+- **A tela de editar produto alargava a página** (`innerWidth` virava 438 num
+  viewport de 390). O culpado era o `input[type=file]` escondido do
+  `FileInput`: ele é `position: absolute`, mas as telas que usam o componente
+  têm `.field input { width: 100% }` no mobile — seletor mais específico que
+  o `.hiddenInput { width: 1px }`. Sem ancestral posicionado, ele se
+  dimensionava pelo bloco inicial. Resolvido com `position: relative` no
+  `.wrapper` do `FileInput`.
+- **Os botões "Excluir" das variações mediam 41x15px.** O bloco mobile do
+  `VariantManager` empilha a tabela em cartões, mas não tinha a regra de
+  `.linkButton` que Categorias e Produtos já têm. O link de voltar do
+  formulário de produto tinha o mesmo problema (177x18) e ganhou área de
+  toque via `padding` no lugar do `margin`.
+- **O estado vazio das variações aparecia indentado sem rótulo**, porque o
+  `td::before { content: attr(data-label) }` também pegava a célula de
+  `colSpan`. Agora o seletor é `td[data-label]::before`.
+
+As duas únicas ocorrências restantes abaixo de 32px são o `input` invisível
+do `FileInput` (quem recebe o toque é o botão visível) e o link "Tamanhos e
+cores" dentro do texto de ajuda, que é um link inline em parágrafo. Nenhum
+erro de console em nenhuma das quatro telas.
+
+**A revisão do PR #8 pegou dois defeitos** no que tinha acabado de ser escrito.
+O aviso de "a foto não subiu" nunca aparecia: ele era semeado no inicializador
+do `useState`, mas `/admin/produtos/novo` e `/admin/produtos/:id/editar`
+renderizam o mesmo `ProductForm` na mesma posição da árvore de rotas — o React
+reconcilia em vez de remontar, e o inicializador não roda de novo. Passou a
+vir por efeito, com `navigate(..., { replace: true, state: null })` para o
+aviso não reaparecer num refresh. Verificado de ponta a ponta enviando um
+`.txt` como foto: upload 422, aviso na tela de edição com o motivo do backend,
+e nada de volta no reload.
+
+O segundo: a exclusão das imagens no Cloudinary rodava depois do `flush()`,
+mas ainda **dentro** da transação — o comentário afirmava uma garantia que o
+código não dava. Uma falha no commit devolveria as linhas ao banco com os
+arquivos já apagados, deixando produto listado apontando para imagem morta.
+Agora roda em `afterCommit`, com execução direta quando não há transação ativa
+(caso dos testes unitários com Mockito).

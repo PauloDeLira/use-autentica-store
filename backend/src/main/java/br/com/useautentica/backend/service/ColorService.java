@@ -6,6 +6,7 @@ import br.com.useautentica.backend.entity.Color;
 import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
 import br.com.useautentica.backend.repository.ColorRepository;
+import br.com.useautentica.backend.repository.ProductVariantRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,9 +17,11 @@ import java.util.UUID;
 public class ColorService {
 
     private final ColorRepository colorRepository;
+    private final ProductVariantRepository productVariantRepository;
 
-    public ColorService(ColorRepository colorRepository) {
+    public ColorService(ColorRepository colorRepository, ProductVariantRepository productVariantRepository) {
         this.colorRepository = colorRepository;
+        this.productVariantRepository = productVariantRepository;
     }
 
     @Transactional(readOnly = true)
@@ -53,6 +56,17 @@ public class ColorService {
         Color color = findByIdOrThrow(id);
         color.setActive(active);
         return toResponse(color);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        Color color = findByIdOrThrow(id);
+        if (productVariantRepository.existsByColorId(id)) {
+            throw new BusinessException(
+                    "COLOR_IN_USE",
+                    "Cor usada em variações de produtos e não pode ser excluída. Exclua as variações ou desative a cor.");
+        }
+        colorRepository.delete(color);
     }
 
     @Transactional(readOnly = true)

@@ -6,6 +6,7 @@ import br.com.useautentica.backend.dto.size.SizeResponse;
 import br.com.useautentica.backend.service.SizeService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,5 +42,11 @@ public class SizeAdminController {
     @PatchMapping("/{id}/active")
     public SizeResponse setActive(@PathVariable UUID id, @Valid @RequestBody ActiveStatusRequest request) {
         return sizeService.setActive(id, request.active());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id) {
+        sizeService.delete(id);
     }
 }

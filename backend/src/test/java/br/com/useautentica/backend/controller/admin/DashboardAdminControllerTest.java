@@ -1,6 +1,7 @@
 package br.com.useautentica.backend.controller.admin;
 
 import br.com.useautentica.backend.AbstractIntegrationTest;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,12 +12,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -60,6 +64,17 @@ class DashboardAdminControllerTest extends AbstractIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // O banco e compartilhado por toda a suite, entao os totais do dashboard
+    // dependem do que outros testes ja clicaram. Medir a variacao, nunca o
+    // valor absoluto.
+    private JsonNode dashboard(String token) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/admin/dashboard/whatsapp-clicks")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString());
+    }
+
     @Test
     void countsClicksAndRanksTopProducts() throws Exception {
         String token = adminToken();
@@ -67,15 +82,26 @@ class DashboardAdminControllerTest extends AbstractIntegrationTest {
         String productId = createEntity(token, "/api/admin/products", Map.of(
                 "name", "Camiseta Oversized", "price", 89.90, "categoryId", categoryId));
 
+        JsonNode before = dashboard(token);
+
         mockMvc.perform(post("/api/products/{id}/whatsapp-click", productId)).andExpect(status().isNoContent());
         mockMvc.perform(post("/api/products/{id}/whatsapp-click", productId)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/admin/dashboard/whatsapp-clicks")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.clicksToday").value(2))
-                .andExpect(jsonPath("$.clicksThisWeek").value(2))
-                .andExpect(jsonPath("$.topProducts[0].productId").value(productId))
-                .andExpect(jsonPath("$.topProducts[0].clicks").value(2));
+        JsonNode after = dashboard(token);
+
+        assertThat(after.get("clicksToday").asInt() - before.get("clicksToday").asInt()).isEqualTo(2);
+        assertThat(after.get("clicksThisWeek").asInt() - before.get("clicksThisWeek").asInt()).isEqualTo(2);
+
+        List<JsonNode> top = new ArrayList<>();
+        after.get("topProducts").forEach(top::add);
+
+        assertThat(top)
+                .filteredOn(node -> node.get("productId").asText().equals(productId))
+                .singleElement()
+                .extracting(node -> node.get("clicks").asInt())
+                .isEqualTo(2);
+
+        assertThat(top.stream().map(node -> node.get("clicks").asInt()).toList())
+                .isSortedAccordingTo(Comparator.reverseOrder());
     }
 }

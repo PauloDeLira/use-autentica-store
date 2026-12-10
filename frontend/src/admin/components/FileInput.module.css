@@ -1,4 +1,8 @@
 .wrapper {
+  /* Prende o input invisivel aqui dentro: as telas que usam o FileInput tem
+     regras de `.field input { width: 100% }` no mobile, e sem um ancestral
+     posicionado ele se estica a partir do bloco inicial e alarga a pagina. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--spacing-sm);

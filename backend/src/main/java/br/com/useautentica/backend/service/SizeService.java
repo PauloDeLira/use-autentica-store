@@ -5,6 +5,7 @@ import br.com.useautentica.backend.dto.size.SizeResponse;
 import br.com.useautentica.backend.entity.Size;
 import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
+import br.com.useautentica.backend.repository.ProductVariantRepository;
 import br.com.useautentica.backend.repository.SizeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,9 +17,11 @@ import java.util.UUID;
 public class SizeService {
 
     private final SizeRepository sizeRepository;
+    private final ProductVariantRepository productVariantRepository;
 
-    public SizeService(SizeRepository sizeRepository) {
+    public SizeService(SizeRepository sizeRepository, ProductVariantRepository productVariantRepository) {
         this.sizeRepository = sizeRepository;
+        this.productVariantRepository = productVariantRepository;
     }
 
     @Transactional(readOnly = true)
@@ -53,6 +56,17 @@ public class SizeService {
         Size size = findByIdOrThrow(id);
         size.setActive(active);
         return toResponse(size);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        Size size = findByIdOrThrow(id);
+        if (productVariantRepository.existsBySizeId(id)) {
+            throw new BusinessException(
+                    "SIZE_IN_USE",
+                    "Tamanho usado em variações de produtos e não pode ser excluído. Exclua as variações ou desative o tamanho.");
+        }
+        sizeRepository.delete(size);
     }
 
     @Transactional(readOnly = true)

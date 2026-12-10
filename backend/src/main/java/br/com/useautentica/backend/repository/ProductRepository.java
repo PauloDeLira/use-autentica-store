@@ -10,11 +10,12 @@ import java.util.UUID;
 
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
-    List<Product> findByActiveTrue();
-
     @Query("""
             SELECT p FROM Product p
             WHERE p.active = true
+              AND EXISTS (
+                    SELECT 1 FROM ProductVariant v
+                    WHERE v.product = p AND v.active = true)
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:sizeId IS NULL OR EXISTS (
                     SELECT 1 FROM ProductVariant v

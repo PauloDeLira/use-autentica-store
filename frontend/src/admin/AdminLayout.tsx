@@ -81,6 +81,9 @@ export function AdminLayout() {
           <NavLink to="/admin/categorias" className={({ isActive }) => (isActive ? styles.navActive : undefined)}>
             Categorias
           </NavLink>
+          <NavLink to="/admin/tamanhos-e-cores" className={({ isActive }) => (isActive ? styles.navActive : undefined)}>
+            Tamanhos e cores
+          </NavLink>
           <NavLink to="/admin/estoque" className={({ isActive }) => (isActive ? styles.navActive : undefined)}>
             Estoque
           </NavLink>

@@ -116,7 +116,7 @@ class ProductVariantAdminControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void softDeletesVariant() throws Exception {
+    void deletesVariant() throws Exception {
         String token = adminToken();
         String productId = createProduct(token);
         String sizeId = createSize(token);
@@ -134,14 +134,13 @@ class ProductVariantAdminControllerTest extends AbstractIntegrationTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
 
-        String anotherColorId = createColor(token);
         mockMvc.perform(put("/api/admin/products/{productId}/variants/{variantId}", productId, variantId)
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "sizeId", sizeId, "colorId", anotherColorId, "stockQuantity", 3))))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.stockQuantity").value(3));
+                                "sizeId", sizeId, "colorId", colorId, "stockQuantity", 3))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("VARIANT_NOT_FOUND"));
     }
 
     @Test

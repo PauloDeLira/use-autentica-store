@@ -9,13 +9,17 @@ import br.com.useautentica.backend.entity.Category;
 import br.com.useautentica.backend.entity.Product;
 import br.com.useautentica.backend.entity.ProductImage;
 import br.com.useautentica.backend.entity.ProductVariant;
-import br.com.useautentica.backend.exception.BusinessException;
 import br.com.useautentica.backend.exception.ResourceNotFoundException;
 import br.com.useautentica.backend.repository.ProductImageRepository;
 import br.com.useautentica.backend.repository.ProductRepository;
 import br.com.useautentica.backend.repository.ProductVariantRepository;
+import br.com.useautentica.backend.storage.ImageStorageService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -25,21 +29,26 @@ import java.util.stream.Collectors;
 @Service
 public class ProductService {
 
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
+
     private final ProductRepository productRepository;
     private final CategoryService categoryService;
     private final ProductImageRepository productImageRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ImageStorageService imageStorageService;
 
     public ProductService(
             ProductRepository productRepository,
             CategoryService categoryService,
             ProductImageRepository productImageRepository,
-            ProductVariantRepository productVariantRepository
+            ProductVariantRepository productVariantRepository,
+            ImageStorageService imageStorageService
     ) {
         this.productRepository = productRepository;
         this.categoryService = categoryService;
         this.productImageRepository = productImageRepository;
         this.productVariantRepository = productVariantRepository;
+        this.imageStorageService = imageStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -94,17 +103,37 @@ public class ProductService {
     @Transactional
     public void delete(UUID id) {
         Product product = findByIdOrThrow(id);
-        if (productVariantRepository.existsByProductId(id)) {
-            throw new BusinessException(
-                    "PRODUCT_HAS_VARIANTS",
-                    "Produto possui variações cadastradas e não pode ser excluído. Desative o produto em vez de excluí-lo.");
-        }
-        if (productImageRepository.countByProductId(id) > 0) {
-            throw new BusinessException(
-                    "PRODUCT_HAS_IMAGES",
-                    "Produto possui imagens cadastradas e não pode ser excluído. Remova as imagens antes de excluir o produto.");
-        }
+        List<ProductImage> images = productImageRepository.findByProductIdOrderByDisplayOrderAsc(id);
+
+        productImageRepository.deleteAll(images);
+        productVariantRepository.deleteByProductId(id);
         productRepository.delete(product);
+        productRepository.flush();
+
+        // Só depois do commit: o flush não garante nada, uma falha no commit devolveria
+        // as linhas ao banco com os arquivos já apagados do Cloudinary.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    removeFromStorage(images);
+                }
+            });
+        } else {
+            removeFromStorage(images);
+        }
+    }
+
+    // Falha no storage não desfaz a exclusão: sobra arquivo órfão, que custa espaço,
+    // em vez de produto fantasma no catálogo.
+    private void removeFromStorage(List<ProductImage> images) {
+        for (ProductImage image : images) {
+            try {
+                imageStorageService.delete(image.getStorageKey());
+            } catch (RuntimeException e) {
+                log.warn("Falha ao remover a imagem {} do storage", image.getStorageKey(), e);
+            }
+        }
     }
 
     public Product findByIdOrThrow(UUID id) {

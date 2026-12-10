@@ -24,7 +24,7 @@ export function ProductsList() {
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm("Excluir este produto? Essa ação não pode ser desfeita.")) {
+    if (!window.confirm("Excluir este produto? As variações e as imagens também serão apagadas. Essa ação não pode ser desfeita.")) {
       return;
     }
     setError(null);
