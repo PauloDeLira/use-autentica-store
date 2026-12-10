@@ -52,7 +52,7 @@ export function ImageManager({ productId, images, onChanged }: ImageManagerProps
       <div className={styles.grid}>
         {images.map((image) => (
           <div key={image.id} className={styles.item}>
-            <img className={styles.thumb} src={resolveAssetUrl(image.url)} alt={image.altText ?? ""} />
+            <img className={styles.thumb} src={resolveAssetUrl(image.url, 400)} alt={image.altText ?? ""} />
             <button type="button" className={styles.removeButton} onClick={() => handleRemove(image.id)}>
               ×
             </button>

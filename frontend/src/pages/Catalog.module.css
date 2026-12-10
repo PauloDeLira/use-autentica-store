@@ -67,6 +67,12 @@
 }
 
 @media (max-width: 720px) {
+  /* Duas colunas: em uma so, 20 pecas viram 15 telas de rolagem. */
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--spacing-md) var(--spacing-sm);
+  }
+
   .page {
     padding: var(--spacing-lg) var(--spacing-md) var(--spacing-xl);
   }

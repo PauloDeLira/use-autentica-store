@@ -13,7 +13,9 @@
 
 .breadcrumb {
   display: inline-block;
-  margin-bottom: var(--spacing-md);
+  /* Padding no lugar de so margin: o texto tem 18px e precisa de area de toque. */
+  padding: 0.5rem 0;
+  margin-bottom: var(--spacing-xs);
   font-size: 0.7rem;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
@@ -52,6 +54,8 @@
 }
 
 .description {
+  /* A dona escreve a descricao em linhas separadas; sem isso vira um paragrafo so. */
+  white-space: pre-line;
   font-size: 0.98rem;
   line-height: 1.8;
   color: var(--color-muted);

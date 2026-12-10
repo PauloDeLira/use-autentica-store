@@ -82,6 +82,20 @@
 }
 
 @media (max-width: 600px) {
+  /* Gap menor para o padding virar area de toque sem alargar o cabecalho. */
+  .nav {
+    gap: var(--spacing-xs);
+  }
+
+  .nav a {
+    padding: 0.5rem 0.25rem;
+  }
+
+  /* .nav a (classe + elemento) ganha de .iconLink sozinho; precisa dos dois. */
+  .nav .iconLink {
+    padding: 0.5rem;
+  }
+
   .header {
     padding: var(--spacing-xs) var(--spacing-sm);
   }

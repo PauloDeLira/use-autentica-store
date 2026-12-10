@@ -26,8 +26,10 @@ perguntas já respondidas nem contradiga decisões já tomadas lá.
   copie o `.env` real de outra máquina por um canal seguro (ex:
   gerenciador de senhas), já que são as mesmas credenciais de dev nos
   dois lugares.
-- Não há Maven local nem `mvnw` — `mvn` roda via container
-  (`maven:3.9-eclipse-temurin-21`) na rede do `docker compose`. Ver
-  seção de validação de cada sprint em `docs/historico-do-projeto.md` para o
-  comando exato usado.
+- Não é preciso ter Maven instalado: os testes rodam pelo wrapper, dentro
+  de `backend/` — `JAVA_HOME=<jdk-21> TESTCONTAINERS_RYUK_DISABLED=true
+  ./mvnw -B test`. **Não** definir `TESTCONTAINERS_HOST_OVERRIDE` ao rodar
+  no host: ela derruba todos os testes de integração com `SQL State 08001`,
+  e só faz sentido com o Maven dentro de container. Ver "Como executar os
+  testes" no `README.md`.
 - Subir a aplicação: `docker compose up --build` dentro de `backend/`.

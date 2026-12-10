@@ -1,0 +1,3 @@
+# mvnw e um shell script: com CRLF o Linux falha com "bad interpreter".
+mvnw text eol=lf
+mvnw.cmd text eol=crlf

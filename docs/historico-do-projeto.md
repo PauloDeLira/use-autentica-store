@@ -2346,3 +2346,104 @@ código não dava. Uma falha no commit devolveria as linhas ao banco com os
 arquivos já apagados, deixando produto listado apontando para imagem morta.
 Agora roda em `afterCommit`, com execução direta quando não há transação ativa
 (caso dos testes unitários com Mockito).
+
+**Janela de deploy desencontrado (descoberta no merge do PR #8).** Vercel e
+Render não sobem juntos: o build estático do Vite leva cerca de 1 minuto, e o
+Render reconstrói a imagem Docker do Spring Boot em 5 a 15 minutos no tier
+gratuito. Nesse intervalo a loja e o admin já estão na versão nova enquanto a
+API ainda é a anterior — qualquer tela que chame endpoint recém-criado
+responde `405 Método HTTP não suportado`, que é o que aconteceu ao tentar
+excluir tamanho e cor logo após o merge. Não é bug: o 405 vem depois da
+autenticação passar, quando o Spring não acha mapeamento para o método.
+Antes de concluir que há defeito num endpoint novo, confirmar no painel do
+Render que o build do commit terminou.
+
+Vale registrar também o que *não* serve como verificação de deploy: contar os
+produtos da vitrine não distingue versão nenhuma, justamente porque a regra
+nova de catálogo é no-op em produção. Como a API não expõe versão nem build,
+e os endpoints novos exigem login de admin, hoje não existe sonda externa que
+confirme qual código está no ar — o painel do Render é a única fonte.
+
+### Maven wrapper e documentação desencontrada (2026-12-10)
+
+Duas pendências que atrapalharam a sessão do PR #8, consertadas depois do
+merge.
+
+**Rodar a suíte dependia do Maven embutido do IntelliJ**, cujo caminho
+mudou no meio da sessão quando o IDE foi atualizado de Community para
+Ultimate 2025.3. Entrou um `mvnw` gerado em modo `only-script` (sem jar
+versionado): `JAVA_HOME=<jdk-21> TESTCONTAINERS_RYUK_DISABLED=true
+./mvnw -B test` dentro de `backend/`. 96 testes, `BUILD SUCCESS`. CI e
+`Dockerfile` não foram tocados — ambos usam o `mvn` do runner e da imagem,
+e mexer neles só arriscaria o que já está verde. O `mvnw` precisou de
+`chmod +x` no índice do Git e de um `.gitattributes` com `mvnw text
+eol=lf`: versionado com CRLF, ele falha no Linux com `bad interpreter`.
+
+**O `README.md` documentava só o caminho em container.** A receita estava
+correta para aquele cenário, mas não dizia que o
+`TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal` é específico dele —
+aplicado a um Maven rodando no host, derruba os ~54 testes de integração
+com `SQL State 08001`, que foi exatamente o tempo perdido na sessão. Agora
+o README abre com o caminho do host e marca a ressalva nos dois blocos.
+
+Na mesma passada, a seção "Decisões técnicas relevantes" do README ainda
+afirmava "soft delete para variações de produto" e "hard delete para
+produtos sem variação (bloqueado com 422 se houver variações)" — as duas
+coisas deixaram de valer no PR #8.
+
+### Melhorias visuais da loja no celular (2026-12-10)
+
+Primeira passada na **loja pública** (até aqui todo o trabalho recente tinha
+sido no admin). Análise feita em viewport de 390x844 contra a produção, com
+as 20 peças reais.
+
+**As fotos pesavam 1,8 a 2,3 MB cada.** A dona fotografa pelo celular e sobe
+PNG em resolução cheia; as URLs do Cloudinary saíam sem nenhuma
+transformação, então o arquivo original ia inteiro para um slot de algumas
+centenas de pixels. Medido nas 18 capas do catálogo: **19,5 MB por visita**.
+
+`resolveAssetUrl` ganhou um parâmetro `width` opcional e insere
+`f_auto,q_auto,w_<n>` na URL. Era o ponto certo: as cinco chamadas de imagem
+do site inteiro já passavam por lá. As larguras pedidas valem ~2x o slot em
+CSS, por causa de tela retina — card 600, galeria 1000, miniatura 220,
+miniaturas do admin 150 e 400. Resultado medido: **19,5 MB → 0,57 MB, 97% a
+menos**, e o `f_auto` ainda troca PNG por WebP.
+
+A regex casa só a URL do Cloudinary que ainda **não** tem transformação
+(exige `v<digitos>/` logo após `/upload/`). Numa URL já transformada o
+replace vira no-op em vez de empilhar parâmetros, e qualquer outro formato
+passa intacto — degrada sem quebrar. Conferido por assert em 6 casos: com e
+sem largura, já transformada, caminho relativo do dev, host que não é
+Cloudinary, e Cloudinary sem versão.
+
+**O catálogo era uma coluna só no celular:** `minmax(240px, 1fr)` não cabe
+duas vezes nos 342px úteis. 20 peças davam 12.752px, quase 16 telas de
+rolagem. Com duas colunas fixas abaixo de 720px: **4.582px, 5,4 telas**. Card
+de 156px em tela de 390 e 121px em tela de 320 — conferido que o iPhone SE
+não estoura.
+
+**A descrição perdia as quebras de linha.** O texto vem da API com `\n\n`
+("Tecido Suplex Premium / 100% forrada / Veste P e M") e o CSS estava em
+`white-space: normal`, emendando tudo num parágrafo. Agora é `pre-line`: o
+mesmo texto passou de 2 para 5 linhas.
+
+**O logo aparecia duas vezes seguidas na Home.** O `heroVisual` é decorativo
+(`aria-hidden`) e no desktop é a metade visual do hero; no celular ele
+empilha abaixo e repete o logo. Escondido abaixo de 600px — a primeira peça
+subiu de 1.331px para 1.122px.
+
+**Alvos de toque.** Ícones de WhatsApp e Instagram tinham 18px de largura;
+links do rodapé, 17 a 21px de altura; "voltar ao catálogo", 18px. Todos
+passaram de 32px. Detalhe que custou uma iteração: `.nav a` (classe +
+elemento) vence `.iconLink` sozinho, então o padding dos ícones precisou de
+`.nav .iconLink`.
+
+**Validado** com o frontend local apontando para a API de produção (sem
+Docker): 390x844 e 320x568, sem estouro horizontal, nenhum alvo abaixo de
+32px nas três telas, `tsc` e `oxlint` limpos.
+
+**Não entrou:** no catálogo os quatro filtros empilhados empurram a primeira
+peça para y=701 numa tela de 844 — só uma faixa da primeira linha aparece
+sem rolar. Recolher os filtros num botão "Filtrar" resolveria, mas é mudança
+de interação, não de estilo, e ficou para decisão do dono. Também segue em
+aberto o teste em iPhone/Safari real.
