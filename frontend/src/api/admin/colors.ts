@@ -1,4 +1,4 @@
-import { apiPatch, apiPost, apiPut } from "../client";
+import { apiDelete, apiPatch, apiPost, apiPut } from "../client";
 import type { Color } from "../../types/color";
 
 export interface ColorPayload {
@@ -16,4 +16,8 @@ export function updateColor(id: string, payload: ColorPayload): Promise<Color> {
 
 export function setColorActive(id: string, active: boolean): Promise<Color> {
   return apiPatch<Color>(`/api/admin/colors/${id}/active`, { active });
+}
+
+export function deleteColor(id: string): Promise<void> {
+  return apiDelete(`/api/admin/colors/${id}`);
 }

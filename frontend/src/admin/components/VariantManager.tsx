@@ -4,7 +4,7 @@ import { fetchColors } from "../../api/colors";
 import { fetchInventory } from "../../api/admin/inventory";
 import { createVariant, deleteVariant } from "../../api/admin/variants";
 import { createSize } from "../../api/admin/sizes";
-import { createColor } from "../../api/admin/colors";
+import { createColor, deleteColor } from "../../api/admin/colors";
 import { useAsync } from "../../hooks/useAsync";
 import { ApiError } from "../../api/client";
 import { LoadingIndicator } from "../../components/common/LoadingIndicator";
@@ -75,6 +75,19 @@ export function VariantManager({ productId }: VariantManagerProps) {
     }
   }
 
+  async function handleDeleteColor() {
+    if (!colorId) return;
+    if (!window.confirm("Excluir esta cor do catálogo? Ela deixa de existir para todos os produtos.")) return;
+    setError(null);
+    try {
+      await deleteColor(colorId);
+      setColorId("");
+      setCatalogReloadKey((key) => key + 1);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Não foi possível excluir a cor.");
+    }
+  }
+
   async function handleAdd(event: FormEvent) {
     event.preventDefault();
     if (!sizeId || !colorId) return;
@@ -95,7 +108,7 @@ export function VariantManager({ productId }: VariantManagerProps) {
   }
 
   async function handleRemove(variantId: string) {
-    if (!window.confirm("Remover esta variação?")) return;
+    if (!window.confirm("Excluir esta variação? Essa ação não pode ser desfeita.")) return;
     setError(null);
     try {
       await deleteVariant(productId, variantId);
@@ -140,11 +153,9 @@ export function VariantManager({ productId }: VariantManagerProps) {
                   </span>
                 </td>
                 <td data-label="">
-                  {variant.active && (
-                    <button type="button" className={styles.linkButton} onClick={() => handleRemove(variant.id)}>
-                      Remover
-                    </button>
-                  )}
+                  <button type="button" className={styles.linkButton} onClick={() => handleRemove(variant.id)}>
+                    Excluir
+                  </button>
                 </td>
               </tr>
             ))}
@@ -233,6 +244,11 @@ export function VariantManager({ productId }: VariantManagerProps) {
               ))}
           </select>
         </label>
+        {colorId && (
+          <button type="button" className={styles.linkButton} onClick={handleDeleteColor}>
+            Excluir cor
+          </button>
+        )}
 
         <label className={styles.field}>
           Estoque
