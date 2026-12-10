@@ -18,6 +18,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -108,8 +110,23 @@ public class ProductService {
         productRepository.delete(product);
         productRepository.flush();
 
-        // Storage só depois do flush: se o Cloudinary falhar, sobra arquivo órfão
-        // em vez de produto com imagem quebrada ou exclusão desfeita.
+        // Só depois do commit: o flush não garante nada, uma falha no commit devolveria
+        // as linhas ao banco com os arquivos já apagados do Cloudinary.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    removeFromStorage(images);
+                }
+            });
+        } else {
+            removeFromStorage(images);
+        }
+    }
+
+    // Falha no storage não desfaz a exclusão: sobra arquivo órfão, que custa espaço,
+    // em vez de produto fantasma no catálogo.
+    private void removeFromStorage(List<ProductImage> images) {
         for (ProductImage image : images) {
             try {
                 imageStorageService.delete(image.getStorageKey());
