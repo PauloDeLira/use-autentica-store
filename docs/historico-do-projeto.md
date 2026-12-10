@@ -2329,3 +2329,20 @@ As duas únicas ocorrências restantes abaixo de 32px são o `input` invisível
 do `FileInput` (quem recebe o toque é o botão visível) e o link "Tamanhos e
 cores" dentro do texto de ajuda, que é um link inline em parágrafo. Nenhum
 erro de console em nenhuma das quatro telas.
+
+**A revisão do PR #8 pegou dois defeitos** no que tinha acabado de ser escrito.
+O aviso de "a foto não subiu" nunca aparecia: ele era semeado no inicializador
+do `useState`, mas `/admin/produtos/novo` e `/admin/produtos/:id/editar`
+renderizam o mesmo `ProductForm` na mesma posição da árvore de rotas — o React
+reconcilia em vez de remontar, e o inicializador não roda de novo. Passou a
+vir por efeito, com `navigate(..., { replace: true, state: null })` para o
+aviso não reaparecer num refresh. Verificado de ponta a ponta enviando um
+`.txt` como foto: upload 422, aviso na tela de edição com o motivo do backend,
+e nada de volta no reload.
+
+O segundo: a exclusão das imagens no Cloudinary rodava depois do `flush()`,
+mas ainda **dentro** da transação — o comentário afirmava uma garantia que o
+código não dava. Uma falha no commit devolveria as linhas ao banco com os
+arquivos já apagados, deixando produto listado apontando para imagem morta.
+Agora roda em `afterCommit`, com execução direta quando não há transação ativa
+(caso dos testes unitários com Mockito).
