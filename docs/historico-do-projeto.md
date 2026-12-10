@@ -2290,3 +2290,42 @@ produtos, que exigiria um campo novo no `ProductSummaryResponse`; e
 padronizar o vocabulário de ações ("Desativar/Excluir/Remover" convivem). O
 CSS da tela nova é cópia do de Categorias — é o padrão da casa, cada página
 do admin tem o seu, mas é duplicação.
+
+### Ajuste de rota: CI vermelho e validação no celular
+
+**O CI quebrou no push.** `DashboardAdminControllerTest` falhou no Linux
+(`$.clicksToday` esperava 2 e veio 3) passando no Windows. Não era regressão:
+o teste afirmava totais absolutos de clique contra o banco do Testcontainers,
+que é **compartilhado por toda a suite**. Os dois testes novos de catálogo
+mudaram a ordem das classes no Surefire e o Dashboard passou a rodar depois
+do `ProductControllerTest`, que deixa um clique a mais. O teste agora mede a
+variação (lê o dashboard antes e depois dos cliques) em vez do valor
+absoluto, e o ranking é conferido por ordenação, não por posição fixa.
+Validado com `-Dsurefire.runOrder` em `alphabetical`, `reversealphabetical` e
+`random`: 96 testes, `BUILD SUCCESS` nos três.
+
+**O admin é usado majoritariamente no celular**, então a validação passou a
+ser feita em viewport de 390x844 com o Chrome instalado dirigido por
+`playwright-core` (sem baixar browser). Três defeitos reais apareceram, todos
+invisíveis no desktop:
+
+- **A tela de editar produto alargava a página** (`innerWidth` virava 438 num
+  viewport de 390). O culpado era o `input[type=file]` escondido do
+  `FileInput`: ele é `position: absolute`, mas as telas que usam o componente
+  têm `.field input { width: 100% }` no mobile — seletor mais específico que
+  o `.hiddenInput { width: 1px }`. Sem ancestral posicionado, ele se
+  dimensionava pelo bloco inicial. Resolvido com `position: relative` no
+  `.wrapper` do `FileInput`.
+- **Os botões "Excluir" das variações mediam 41x15px.** O bloco mobile do
+  `VariantManager` empilha a tabela em cartões, mas não tinha a regra de
+  `.linkButton` que Categorias e Produtos já têm. O link de voltar do
+  formulário de produto tinha o mesmo problema (177x18) e ganhou área de
+  toque via `padding` no lugar do `margin`.
+- **O estado vazio das variações aparecia indentado sem rótulo**, porque o
+  `td::before { content: attr(data-label) }` também pegava a célula de
+  `colSpan`. Agora o seletor é `td[data-label]::before`.
+
+As duas únicas ocorrências restantes abaixo de 32px são o `input` invisível
+do `FileInput` (quem recebe o toque é o botão visível) e o link "Tamanhos e
+cores" dentro do texto de ajuda, que é um link inline em parágrafo. Nenhum
+erro de console em nenhuma das quatro telas.
