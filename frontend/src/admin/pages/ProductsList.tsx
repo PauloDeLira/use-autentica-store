@@ -74,7 +74,7 @@ export function ProductsList() {
                       {product.coverImageUrl ? (
                         <img
                           className={styles.thumb}
-                          src={resolveAssetUrl(product.coverImageUrl)}
+                          src={resolveAssetUrl(product.coverImageUrl, 150)}
                           alt={product.name}
                         />
                       ) : (

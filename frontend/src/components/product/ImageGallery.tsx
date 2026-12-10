@@ -27,7 +27,7 @@ export function ImageGallery({ images, productName }: ImageGalleryProps) {
       <div className={styles.mainFrame}>
         <img
           className={styles.main}
-          src={resolveAssetUrl(active.url)}
+          src={resolveAssetUrl(active.url, 1000)}
           alt={active.altText ?? productName}
         />
       </div>
@@ -37,7 +37,7 @@ export function ImageGallery({ images, productName }: ImageGalleryProps) {
             <img
               key={image.id}
               className={`${styles.thumbnail} ${index === activeIndex ? styles.thumbnailActive : ""}`}
-              src={resolveAssetUrl(image.url)}
+              src={resolveAssetUrl(image.url, 220)}
               alt={image.altText ?? productName}
               onClick={() => setActiveIndex(index)}
             />

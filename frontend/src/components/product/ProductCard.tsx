@@ -16,7 +16,7 @@ export function ProductCard({ product }: ProductCardProps) {
         {product.coverImageUrl ? (
           <img
             className={styles.image}
-            src={resolveAssetUrl(product.coverImageUrl)}
+            src={resolveAssetUrl(product.coverImageUrl, 600)}
             alt={product.name}
             loading="lazy"
           />
