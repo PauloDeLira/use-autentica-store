@@ -180,9 +180,11 @@ Documentação interativa da API (Swagger UI) em
 
 - **Size e Color são entidades**, não enums — permite cadastrar novos
   tamanhos/cores pela área admin sem precisar de deploy.
-- **Soft delete para variações de produto** (preserva histórico); **hard
-  delete para produtos sem variação** (bloqueado com 422 se houver
-  variações — desative em vez de excluir).
+- **Hard delete em todo o catálogo.** Excluir um produto apaga junto suas
+  variações, imagens e os arquivos no Cloudinary; excluir uma variação
+  remove a linha. Cor e tamanho só são excluídos se nenhuma variação os
+  usar (422 `COLOR_IN_USE` / `SIZE_IN_USE`). Antes a variação era soft
+  delete e o produto com variação não podia ser excluído de jeito nenhum.
 - **Preço único por produto**, não varia por variação de tamanho/cor.
 - **Sem carrinho, checkout ou gateway de pagamento** no MVP — a compra é
   formalizada via WhatsApp, com a mensagem já pronta.
