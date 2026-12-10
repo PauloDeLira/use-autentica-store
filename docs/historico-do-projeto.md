@@ -2139,3 +2139,92 @@ reflete a quantidade e o valor total (R$ 36,00 com 1 unidade, R$ 108,00 com
 **Lição:** aplicar limite a cada tecla em input controlado quebra a edição.
 O estado intermediário inválido (campo vazio) precisa ser permitido enquanto
 se digita; normalize no `blur`.
+
+### Exclusão definitiva de produtos, variações e cores ✅ Implementado (2026-12-09, branch `develop`)
+
+Pedido do usuário ao voltar ao projeto: poder **excluir** de verdade — não
+apenas desativar — cores e produtos já cadastrados, e que as imagens saiam
+também do Cloudinary para liberar espaço na conta gratuita.
+
+**Causa raiz do impasse.** O `DELETE /api/admin/products/{id}` existia e o
+botão "Excluir" já estava na tela, mas era inalcançável na prática:
+
+- `ProductService.delete` barrava o produto com `PRODUCT_HAS_VARIANTS` se
+  houvesse qualquer variação, e com `PRODUCT_HAS_IMAGES` se houvesse
+  qualquer imagem — mandando "desative o produto em vez de excluí-lo".
+- `ProductVariantService.delete`, apesar do nome e do verbo HTTP `DELETE`,
+  só fazia `variant.setActive(false)`. A linha continuava na tabela, então
+  `existsByProductId` seguia `true` para sempre.
+
+Ou seja: para excluir o produto era preciso remover as variações, e remover
+as variações não removia nada. Nenhum produto com variação podia ser
+excluído, nunca.
+
+**O que mudou:**
+
+- `ProductVariantService.delete` passou a excluir a linha de fato
+  (`productVariantRepository.delete`). O botão da tabela de variações virou
+  "Excluir" e deixou de ser escondido para variações inativas — sem isso as
+  variações já desativadas pelo soft delete antigo ficariam impossíveis de
+  apagar pela interface.
+- `ProductService.delete` perdeu as duas guardas e passou a apagar em
+  cascata: imagens, variações e o produto, com `flush()` explícito para a
+  ordem das FKs falhar dentro da transação, e não no commit.
+  (`product_variants` e `product_images` referenciam `products` sem
+  `ON DELETE CASCADE`; só `product_click_events` cascateia.)
+- As imagens saem do storage **depois** do flush, cada uma em `try/catch`
+  com log. Se o Cloudinary falhar, sobra arquivo órfão — que custa espaço,
+  mas é melhor que desfazer a exclusão ou deixar produto com imagem
+  quebrada. O `ImageStorageService.delete` já existia e já era usado na
+  exclusão de imagem individual; não precisou de código novo de storage.
+- `ColorService.delete` + `DELETE /api/admin/colors/{id}` são novos, com
+  guarda `COLOR_IN_USE` quando a cor está em alguma variação. Aqui a guarda
+  faz sentido (ao contrário da de produto): apagar uma cor em cascata
+  destruiria estoque de vários produtos de uma vez, sem o usuário ver. Como
+  as variações agora são excluíveis, o caminho existe — apaga a variação,
+  depois a cor.
+- No admin, "Excluir cor" fica ao lado do select de cor do formulário de
+  variação, reaproveitando o select que já era o seletor de cores (não há
+  tela de listagem de cores). O `confirm` do produto passou a avisar que
+  variações e imagens vão junto.
+
+**Não entrou:** tamanhos continuam sem exclusão (só desativar) — mesmo
+problema, não foi pedido. A coluna "Status" da tabela de variações ficou
+praticamente decorativa, já que nada mais marca variação como inativa; o
+campo `active` foi mantido na entidade e no DTO.
+
+**Validado:** suíte completa contra Postgres real (Testcontainers,
+`postgres:16-alpine`) — **90 testes, `BUILD SUCCESS`**. Confirma a ordem das
+FKs na cascata de `ProductService.delete` (imagens e variações saem antes do
+produto, forçado pelo `flush()`) e os quatro testes novos de integração:
+`deletesProductWithItsVariantsAndImages`, `deletesUnusedColor`,
+`rejectsDeleteWhenColorIsUsedByVariant` e `deletesVariant` (o `PUT` numa
+variação já excluída agora dá 404 `VARIANT_NOT_FOUND`, antes dava 200 por
+causa do soft delete). Nos unitários, dois novos em `ProductServiceTest`
+(cascata com imagem + storage, e exclusão que sobrevive a falha do storage) e
+dois em `ColorServiceTest`. Frontend: `tsc --noEmit` e `oxlint` limpos.
+
+**Como rodar os testes sem o container Maven.** Existe uma alternativa ao
+procedimento das sprints, útil quando o Docker está disponível mas não se quer
+subir o compose: o Maven que vem com o IntelliJ, em modo offline contra o
+`~/.m2` já populado, com o JDK 21 local.
+
+```sh
+cd backend
+export JAVA_HOME="C:/Program Files/Java/jdk-21"
+export TESTCONTAINERS_RYUK_DISABLED=true
+"$HOME/AppData/Local/Programs/IntelliJ IDEA Ultimate 2025.3/plugins/maven/lib/maven3/bin/mvn" -o -B test
+```
+
+Duas pegadinhas custaram tempo aqui:
+
+- **Não** exportar `TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal`. O
+  README pede essa variável, mas ela só vale quando o Maven roda *dentro* de
+  um container; com o Maven no host ela faz o JDBC apontar para o lugar
+  errado e todo teste de integração falha com `SQL State 08001`
+  ("a tentativa de conexão falhou"). `TESTCONTAINERS_RYUK_DISABLED=true`
+  continua necessário no Windows.
+- O caminho do Maven muda quando o IntelliJ é atualizado (era
+  `C:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2025.2.3`,
+  virou o Ultimate em `AppData/Local/Programs`). Se `mvn` não existir,
+  procure com `find` em vez de assumir o caminho antigo.
