@@ -52,6 +52,8 @@
 }
 
 .description {
+  /* A dona escreve a descricao em linhas separadas; sem isso vira um paragrafo so. */
+  white-space: pre-line;
   font-size: 0.98rem;
   line-height: 1.8;
   color: var(--color-muted);
