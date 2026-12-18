@@ -2,6 +2,11 @@ spring:
   jpa:
     show-sql: false
 
+  flyway:
+    # O Neon hiberna e a primeira conexao pode demorar. Sem retry, um banco
+    # lento derruba a subida inteira.
+    connect-retries: 3
+
 logging:
   level:
     br.com.useautentica.backend: INFO
