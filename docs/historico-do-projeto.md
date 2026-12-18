@@ -2539,8 +2539,7 @@ more", o que explica por que um monitor com timeout de 30 s marca falha até
 num despertar que daria certo.
 
 **Recuperação automática** — `frontend/api/keepalive.js`, função serverless
-no Vercel. O cron-job.org passa a chamá-la em vez de bater direto no
-backend; ela consulta `/api/health` com timeout de 5 s e, **só** quando o
+no Vercel. Ela consulta `/api/health` com timeout de 5 s e, **só** quando o
 header volta `x-render-routing: hibernate-wake-error`, dispara o Deploy Hook
 do Render. O timeout curto é o que separa os dois casos: despertar normal
 deixa a requisição pendurada (não é falha), enquanto o estado travado
@@ -2552,3 +2551,45 @@ A URL do Deploy Hook é credencial e fica na variável de ambiente
 Isso não previne a falha; corta a queda de horas para o tempo de um deploy,
 sem depender de alguém acordar. A solução que elimina a classe inteira
 continua sendo a instância Starter paga.
+
+#### Estado final da recuperação automática (2026-12-18)
+
+Ficaram **dois jobs no cron-job.org, desacoplados de propósito**:
+
+| Job | URL | Intervalo |
+|---|---|---|
+| Use Autêntica - keep alive | `/api/health` no Render | 10 min |
+| Use Autêntica - recuperação | `/api/keepalive` no Vercel | 10 min |
+
+A ideia inicial era **trocar** a URL do job existente pela da função. Foi
+descartada: isso colocaria o aquecimento atrás do Vercel, e uma falha lá
+derrubaria keep-alive e recuperação juntos, em silêncio. Com dois jobs
+separados, o aquecimento sobrevive à queda da função.
+
+O job de recuperação tem **"Save responses in job history" ligado** — sem
+isso, numa próxima falha não dá para saber se a função detectou o estado
+travado e disparou o deploy. Timeout em 30 s, o máximo do plano grátis.
+
+Descartado também deslocar um job 5 min do outro para alternarem: a interface
+exige selecionar os minutos à mão e o ganho é ilusório, já que 10 min de
+intervalo já fica abaixo do limite de 15 da hibernação. Os dois disparam no
+mesmo minuto, como redundância pura.
+
+**Validação end-to-end**, feita sem esperar a próxima madrugada. O Test Run do
+cron-job.org devolveu 200 OK em 493 ms com:
+
+    {"acao":"nenhuma","status":200,"routing":null,"hookConfigurado":true}
+
+Confirma de uma vez que a função está publicada em produção, que o
+cron-job.org a alcança, que ela lê o backend corretamente e que enxerga a
+variável `RENDER_DEPLOY_HOOK`.
+
+O campo `hookConfigurado` existe por causa de uma falha de projeto da primeira
+versão: ela só reportava a chave ausente quando o backend já estava travado,
+ou seja, um erro de configuração só apareceria na madrugada em que o deploy
+precisava disparar. Agora basta abrir a URL para conferir. Só o booleano é
+exposto, nunca a URL.
+
+**Como diagnosticar a próxima ocorrência:** abrir o histórico do job de
+recuperação no cron-job.org. A resposta salva diz se a função viu
+`hibernate-wake-error` e se o disparo saiu.
