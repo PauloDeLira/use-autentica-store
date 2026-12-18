@@ -15,6 +15,11 @@ const COOLDOWN_MS = 20 * 60 * 1000;
 let ultimoDeploy = 0;
 
 export default async function handler(_req, res) {
+  // Exposto em toda resposta (so o booleano, nunca a URL) para dar como
+  // conferir a configuracao a qualquer momento, em vez de descobrir que ela
+  // esta errada justamente na madrugada em que o deploy precisava disparar.
+  const hookConfigurado = Boolean(process.env.RENDER_DEPLOY_HOOK);
+
   const controller = new AbortController();
   // Curto de proposito. Um despertar normal do Render demora 50s ou mais e
   // deixa a requisicao pendurada — isso nao e falha. Ja o hibernate-wake-error
@@ -28,13 +33,13 @@ export default async function handler(_req, res) {
     status = resposta.status;
     routing = resposta.headers.get('x-render-routing');
   } catch {
-    return res.status(200).json({ acao: 'nenhuma', motivo: 'acordando' });
+    return res.status(200).json({ acao: 'nenhuma', motivo: 'acordando', hookConfigurado });
   } finally {
     clearTimeout(timer);
   }
 
   if (routing !== 'hibernate-wake-error') {
-    return res.status(200).json({ acao: 'nenhuma', status, routing });
+    return res.status(200).json({ acao: 'nenhuma', status, routing, hookConfigurado });
   }
 
   const desdeUltimo = Date.now() - ultimoDeploy;
