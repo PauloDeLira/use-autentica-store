@@ -2447,3 +2447,72 @@ peça para y=701 numa tela de 844 — só uma faixa da primeira linha aparece
 sem rolar. Recolher os filtros num botão "Filtrar" resolveria, mas é mudança
 de interação, não de estilo, e ficou para decisão do dono. Também segue em
 aberto o teste em iPhone/Safari real.
+
+### Queda recorrente em produção: hibernate-wake-error no Render (2026-12-18)
+
+A loja passou a cair de madrugada todo dia. O cron-job.org que mantém o
+backend aquecido recebia `503` em todas as tentativas e acabava
+desabilitando o job sozinho, mandando e-mail. Duas noites medidas:
+22:45→01:45 e 03:40→07:50.
+
+**Duas hipóteses testadas e descartadas antes da causa aparecer:**
+
+- *O ping de 15 min empatado com a hibernação de 15 min do Render.* Caiu na
+  medição: três pings espaçados em 15m05s mantiveram o serviço quente
+  (0,45s de resposta, sem cold start).
+- *Laço de spin-up, com cada ping pegando um despertar em andamento.* Caiu
+  com o dado de que a noite seguinte rodou com ping de **10 minutos** e
+  falhou igual — 26 pings consecutivos em 503. Com 10 min contra limite de
+  15, o serviço não consegue hibernar entre pings; ele simplesmente não
+  estava de pé em momento nenhum.
+
+**Causa raiz**, capturada no header de resposta do roteador do Render:
+
+    http=503   x-render-routing: hibernate-wake-error
+
+Significa que o Render tentou acordar a instância hibernada e **desistiu
+antes do app começar a escutar na porta**. O 503 volta em 0,2s — não é boot
+lento nem timeout, é o roteador falhando de imediato. O boot do app leva
+~19s no Render, e a janela de despertar é da mesma ordem de grandeza.
+
+Dois agravantes confirmados:
+
+- **O estado é absorvente.** Não se recupera sozinho: exige deploy manual no
+  painel. As "recuperações de manhã" das noites anteriores eram intervenção
+  humana, não o Render se curando.
+- `GET /` chegou a devolver **429**: o Render limita por taxa as tentativas
+  de despertar. Insistir com ping piora.
+
+**Tentativa de correção: encurtar o boot. Não funcionou.** Benchmark com o
+mesmo jar e o mesmo banco, 3 rodadas por configuração:
+
+| Configuração | Média |
+|---|---|
+| `java -jar` puro | 10,81s |
+| Flags de JIT/GC | 10,27s |
+| `lazy-initialization` | 10,06s |
+| Ambos | 9,79s |
+
+Ganho máximo de ~1s (9%), com as faixas se sobrepondo — indistinguível de
+ruído. O tempo é dominado por inicialização do Spring, criação do
+`EntityManagerFactory` e idas ao banco; flags de JIT não tocam nisso.
+**Não tentar de novo por esse caminho.**
+
+Descartados por medição: `-XX:TieredStopAtLevel=1` (zero ganho e custa
+throughput de pico para sempre) e `spring.main.lazy-initialization` (0,75s,
+dentro do ruído, e faria um bean quebrado falhar na requisição do cliente em
+vez de no deploy).
+
+**O que ficou**, por mérito próprio e não por velocidade: teto de memória da
+JVM no `Dockerfile` (o metaspace era ilimitado num container de 512 MB — era
+o risco de OOM) e `spring.flyway.connect-retries: 3` (Neon frio não derruba
+mais a subida).
+
+**Armadilha encontrada no caminho:** o `Dockerfile` está em CRLF, e
+continuação de linha com `\` seguida de `\r` quebra o parser — o linter
+acusou "só pode haver um ENTRYPOINT". O `ENTRYPOINT` ficou em linha única de
+propósito.
+
+**Em aberto.** O `hibernate-wake-error` continua possível e continua
+exigindo deploy manual. O plano Free hiberna por design e o próprio Render
+documenta que ele não é para produção.
