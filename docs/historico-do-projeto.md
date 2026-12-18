@@ -2516,3 +2516,39 @@ propósito.
 **Em aberto.** O `hibernate-wake-error` continua possível e continua
 exigindo deploy manual. O plano Free hiberna por design e o próprio Render
 documenta que ele não é para produção.
+
+#### O que o painel do Render mostrou (2026-12-18)
+
+Com acesso ao dashboard, três hipóteses caíram de uma vez:
+
+- **Histórico de eventos vazio.** Entre o deploy do PR #9 (10/12) e hoje não
+  há **nenhum** evento. Durante as duas noites de queda o Render não
+  registrou restart, OOM kill, deploy falho nem suspensão — qualquer um dos
+  quatro apareceria ali. O app nunca caiu: ele hibernou e o despertar falhou
+  no roteador, sem gerar evento.
+- **Health Check Path está vazio.** Não é um caminho errado abortando o
+  despertar. Deixado vazio de propósito: com health check configurado o
+  Render passa a reiniciar a instância quando a checagem falha, o que
+  adiciona um modo de falha sem evidência de ganho.
+- **Cota não é problema.** 133,13 h de 750 h no dia 18, com 432 h de
+  calendário decorridas — o serviço esteve de pé em só 31% do mês. Dá para
+  ser agressivo no keep-alive sem risco de estourar o teto.
+
+O próprio painel avisa que o spin-up "can delay requests by 50 seconds or
+more", o que explica por que um monitor com timeout de 30 s marca falha até
+num despertar que daria certo.
+
+**Recuperação automática** — `frontend/api/keepalive.js`, função serverless
+no Vercel. O cron-job.org passa a chamá-la em vez de bater direto no
+backend; ela consulta `/api/health` com timeout de 5 s e, **só** quando o
+header volta `x-render-routing: hibernate-wake-error`, dispara o Deploy Hook
+do Render. O timeout curto é o que separa os dois casos: despertar normal
+deixa a requisição pendurada (não é falha), enquanto o estado travado
+responde 503 na hora.
+
+A URL do Deploy Hook é credencial e fica na variável de ambiente
+`RENDER_DEPLOY_HOOK` do Vercel — nunca no repositório.
+
+Isso não previne a falha; corta a queda de horas para o tempo de um deploy,
+sem depender de alguém acordar. A solução que elimina a classe inteira
+continua sendo a instância Starter paga.
